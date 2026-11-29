@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "metahuman-mcp"
+version = "0.2.0"
+description = "Read-only local stdio MCP server and native DNA inspector extending the Unreal-Codex bridge."
+readme = "README.md"
+requires-python = ">=3.12"
+license = { file = "LICENSE" }
+authors = [{ name = "abhishekbruno" }]
+keywords = ["metahuman", "unreal-engine", "dna", "mcp", "codex"]
+dependencies = []
+
+[project.scripts]
+metahuman-mcp = "metahuman_mcp.__main__:main"
+metahuman-doctor = "metahuman_mcp.doctor:main"
+metahuman-install = "metahuman_mcp.install:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["metahuman_mcp*"]

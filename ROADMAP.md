@@ -1,6 +1,6 @@
 # MetaHuman Extension Phased Roadmap (`ROADMAP.md`)
 
-**Scope Status:** **ARC 01 complete** (Audit & Architecture only). ARC 02 has **NOT** started.
+**Scope Status:** **ARC 01 complete. ARC 02 complete.** ARC 03 has NOT started.
 
 ---
 
@@ -28,7 +28,7 @@
 
 ---
 
-## ARC 02 — Read-Only Local Stdio MCP & Native DNA Inspector *(Next)*
+## ARC 02 — Read-Only Local Stdio MCP & Native DNA Inspector *(Complete — 2026-11-29)*
 **Goal:** Ship a standalone, zero-dependency (Python 3.12 stdlib) local `stdio` MCP server (`metahuman-mcp`) implementing all 5 initial read-only contracts cleanly without modifying `D:\work\unreal-codex-mcp-integration`.
 
 - **Scope & Components:**
