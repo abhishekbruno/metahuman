@@ -1,0 +1,38 @@
+# Python bytecode, virtual environments, and caches
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# Proprietary Epic / Autodesk / MetaHuman binaries & assets (never redistribute)
+*.dna
+*.pyd
+*.dll
+*.mll
+*.so
+*.dylib
+*.lib
+*.exp
+*.uasset
+*.umap
+*.ma
+*.mb
+*.fbx
+*.zip
+
+# Unreal Engine intermediate / generated folders
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+Build/
+
+# Local scratch, backups, and IDE state
+scratch/
+*.backup-*
+.vs/
+.vscode/
+.idea/
