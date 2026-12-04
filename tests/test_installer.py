@@ -2,15 +2,15 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 import sys
 import tempfile
+import tomllib
 import unittest
-from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
-from metahuman_mcp.install import run_install, _has_server_entry, _remove_server_entry
-
+from metahuman_mcp.install import _has_server_entry, _remove_server_entry, run_install
 
 SAMPLE_CONFIG = """\
 model = "gpt-6"
@@ -67,10 +67,34 @@ class TestInstaller(unittest.TestCase):
         )
         self.assertEqual(rc, 0)
         new_text = self.config_path.read_text(encoding="utf-8")
-        self.assertIn("metahuman-mcp", new_text)
+        parsed = tomllib.loads(new_text)
+        self.assertIn("metahuman-mcp", parsed["mcp_servers"])
+        self.assertNotIn("type", parsed["mcp_servers"]["metahuman-mcp"])
         # Backup should exist
         backups = list(Path(self.tmp).glob("*.backup-*.toml"))
         self.assertGreater(len(backups), 0)
+
+    def test_apply_force_produces_valid_toml_without_leftovers(self):
+        run_install(
+            config_path=self.config_path,
+            py_exe="python.exe",
+            workspace=r"D:\work\metahuman",
+            dry_run=False,
+            uninstall=False,
+        )
+        rc = run_install(
+            config_path=self.config_path,
+            py_exe="python3.exe",
+            workspace=r"D:\work\metahuman",
+            dry_run=False,
+            uninstall=False,
+            force=True,
+        )
+        self.assertEqual(rc, 0)
+        parsed = tomllib.loads(self.config_path.read_text(encoding="utf-8"))
+        self.assertEqual(parsed["mcp_servers"]["metahuman-mcp"]["command"], "python3.exe")
+        self.assertEqual(parsed["mcp_servers"]["metahuman-mcp"]["args"], ["-m", "metahuman_mcp"])
+        self.assertIn("unreal-mcp", parsed["mcp_servers"])
 
     def test_apply_preserves_existing_servers(self):
         run_install(
@@ -130,9 +154,11 @@ class TestInstaller(unittest.TestCase):
         )
         self.assertEqual(rc, 0)
         new_text = self.config_path.read_text(encoding="utf-8")
-        self.assertNotIn("metahuman-mcp", new_text)
+        parsed = tomllib.loads(new_text)
+        self.assertNotIn("metahuman-mcp", parsed["mcp_servers"])
+        self.assertNotIn("metahuman_mcp", new_text)
         # Other servers still present
-        self.assertIn("unreal-mcp", new_text)
+        self.assertIn("unreal-mcp", parsed["mcp_servers"])
 
     def test_uninstall_when_not_present(self):
         rc = run_install(

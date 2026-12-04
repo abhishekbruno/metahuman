@@ -14,14 +14,12 @@ Exit code 0 = all checks pass. Non-zero = at least one failure.
 from __future__ import annotations
 
 import argparse
-import io
+import contextlib
 import json
 import os
-import subprocess
-import sys
-import tempfile
 from pathlib import Path
-
+import subprocess  # nosec B404
+import sys
 
 REQUIRED_PYTHON = (3, 12)
 SERVER_KEY = "metahuman-mcp"
@@ -79,7 +77,7 @@ def _check_config() -> bool:
             if not exists:
                 ok = False
         return ok
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         _check("config loads", False, str(exc))
         return False
 
@@ -97,7 +95,7 @@ def _check_dna_files() -> bool:
             total += count
             _check(f"  DNA files in {root.name}", True, f"{count} .dna files found")
         return total > 0
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         _check("DNA file scan", False, str(exc))
         return False
 
@@ -146,15 +144,16 @@ def _live_stdio_test() -> bool:
     # Ensure the package is importable in the subprocess
     src_dir = str(Path(__file__).parent.parent)
     existing_pp = env.get("PYTHONPATH", "")
-    env["PYTHONPATH"] = f"{src_dir};{existing_pp}" if existing_pp else src_dir
+    env["PYTHONPATH"] = f"{src_dir}{os.pathsep}{existing_pp}" if existing_pp else src_dir
 
     try:
-        proc = subprocess.run(
+        proc = subprocess.run(  # nosec B603
             [sys.executable, "-m", "metahuman_mcp"],
             input=stdin_data.encode("utf-8"),
             capture_output=True,
             timeout=15,
             env=env,
+            check=False,
         )
     except subprocess.TimeoutExpired:
         return _check("live stdio test", False, "subprocess timed out after 15s")
@@ -173,10 +172,8 @@ def _live_stdio_test() -> bool:
 
     parsed: list[dict] = []
     for ln in lines:
-        try:
+        with contextlib.suppress(json.JSONDecodeError):
             parsed.append(json.loads(ln))
-        except json.JSONDecodeError:
-            pass
 
     has_init = any(p.get("id") == 1 and "result" in p for p in parsed)
     has_tools = any(p.get("id") == 2 and "result" in p for p in parsed)

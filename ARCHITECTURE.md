@@ -14,7 +14,7 @@
 Audited across [README.md](file:///D:/work/unreal-codex-mcp-integration/README.md), [architecture.md](file:///D:/work/unreal-codex-mcp-integration/docs/architecture.md), [CROSS_PLATFORM_ARCHITECTURE.md](file:///D:/work/unreal-codex-mcp-integration/docs/integration/CROSS_PLATFORM_ARCHITECTURE.md), and `scripts/`:
 
 - **Codex Integration & Packaging:**
-  - Global Codex config (`C:\Users\zone\.codex\config.toml`) registers `[mcp_servers.unreal-mcp]` at `url = "http://127.0.0.1:8000/mcp"`, alongside enabled local plugins `unreal-codex-bridge@unreal-local` (cached in `C:\Users\zone\.codex\plugins\cache\unreal-local\unreal-codex-bridge\1.0.0`) and `unreal-codex@unreal-codex-integration` (`C:\Users\zone\.codex\local-marketplaces\unreal-codex-integration`). Note: `[marketplaces.unreal-local].source` points to non-existent `D:\newpproject\unreal-codex-bridge`, whereas the active repo resides at `D:\work\unreal-codex-mcp-integration` (and a secondary copy at `D:\work\newpproject\unreal-codex-bridge`).
+  - Global Codex config (`%USERPROFILE%\.codex\config.toml`) registers `[mcp_servers.unreal-mcp]` at `url = "http://127.0.0.1:8000/mcp"`, alongside enabled local plugins `unreal-codex-bridge@unreal-local` (cached in `%USERPROFILE%\.codex\plugins\cache\unreal-local\unreal-codex-bridge\1.0.0`) and `unreal-codex@unreal-codex-integration` (`%USERPROFILE%\.codex\local-marketplaces\unreal-codex-integration`). Note: `[marketplaces.unreal-local].source` points to non-existent `D:\newpproject\unreal-codex-bridge`, whereas the active repo resides at `D:\work\unreal-codex-mcp-integration` (and a secondary copy at `D:\work\newpproject\unreal-codex-bridge`).
   - `codex mcp list --json` confirms `unreal-mcp` (`type: streamable_http`, `enabled: true`) is registered via Codex CLI `0.171.0` (`codex.cmd`) and Codex Desktop `26.1120.6357.0`.
 - **MCP Transport ([bridge_mcp.py](file:///D:/work/unreal-codex-mcp-integration/scripts/bridge_mcp.py)):**
   - Pure standard-library Python sequential Streamable HTTP + SSE client (`urllib.request`) speaking JSON-RPC 2.0 (`protocolVersion`: `2025-11-25`, `2025-06-18`, `2025-03-26`, `2024-11-05`) with `Mcp-Session-Id`.
@@ -46,7 +46,7 @@ The MetaHuman extension is designed as a **standalone, sibling local `stdio` MCP
 ```
 +-----------------------------------------------------------------------------+
 |                        OpenAI Codex Client (Local)                          |
-|     Codex CLI 0.171.0 / Codex Desktop 26.1120.6357.0 (~/.codex/auth.json)   |
+|            Codex CLI 0.171.0 / Codex Desktop 26.1120.6357.0 (Local)         |
 +---------------------+-----------------------------------+-------------------+
                       | stdio (JSON-RPC 2.0)              | Streamable HTTP
                       v                                   | (127.0.0.1:8000/mcp)
@@ -79,7 +79,7 @@ The MetaHuman extension is designed as a **standalone, sibling local `stdio` MCP
 
 ### 2.1 Transport & Authentication Strategy
 - **`metahuman-mcp` uses local `stdio` transport:** Registered in `.codex/config.toml` under `[mcp_servers.metahuman-mcp]` (`command = "python"`, `args = [...]`).
-- **Existing Codex Authentication Only:** `stdio` runs directly as a child process spawned by the authenticated local Codex CLI/Desktop user session (`~/.codex/auth.json`). No API keys, OAuth tokens, external cloud endpoints, or additional network ports are created.
+- **Existing Codex Authentication Only:** `stdio` runs directly as a child process spawned by the authenticated local Codex CLI/Desktop user session. `metahuman-mcp` never probes or reads Codex auth files; no API keys, OAuth tokens, external cloud endpoints, or additional network ports are created.
 - **No Duplication of `unreal-mcp`:** Live Unreal Editor calls reuse `bridge_mcp.Client` + `UnrealSession` over `127.0.0.1:8000/mcp` (read-only client connection), preserving all existing loopback and two-factor process-identity invariants.
 
 ### 2.2 Isolated Adapter Design

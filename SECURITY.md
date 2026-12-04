@@ -9,7 +9,7 @@ This policy governs the MetaHuman MCP extension and extends [D:\work\unreal-code
 1. **Local Single-User Workstation Boundary:**
    - `metahuman-mcp` runs exclusively as a local **stdio** child process launched by the authenticated Codex CLI (`0.171.0`) or Codex Desktop (`26.1120.6357.0`) client.
    - **No Network Exposure for `metahuman-mcp`:** It binds **zero** TCP/UDP ports.
-   - **Codex Authentication Reuse:** `metahuman-mcp` inherits local user execution privileges from Codex (`~/.codex/auth.json` presence may be checked; token contents must **never** be read, logged, cached, or forwarded). Zero API keys or external hosting are permitted.
+   - **Codex Authentication Boundary:** `metahuman-mcp` inherits local user execution privileges from Codex when spawned over stdio. Authentication files or tokens must **never** be probed, stat'd, read, logged, cached, or forwarded. Zero API keys or external hosting are permitted.
 2. **Loopback & Two-Factor Unreal Editor Guard:**
    - When calling `unreal-mcp`, the adapter must strictly reuse the existing invariants from `bridge_mcp.py`, `configure.py`, and `unreal_session.py`:
      - Only `http://127.0.0.1:<port>/mcp` or `http://localhost:<port>/mcp` without query, fragment, credentials, or HTTP redirects (`NoRedirect`).

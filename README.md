@@ -69,10 +69,9 @@ After `--apply`, the server appears in Codex as `metahuman-mcp` alongside the ex
 ```toml
 # Added to ~/.codex/config.toml
 [mcp_servers."metahuman-mcp"]
-type = "stdio"
 command = "C:\\...\\python.exe"
 args = ["-m", "metahuman_mcp"]
-env = { PYTHONPATH = "D:\\work\\metahuman\\src" }
+env = { "PYTHONPATH" = "D:\\work\\metahuman\\src" }
 ```
 
 ## Development

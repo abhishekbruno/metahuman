@@ -1,0 +1,108 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-security-test:
+    name: ${{ matrix.os }} / Python ${{ matrix.python-version }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.12", "3.13"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install build and dev check tools (runtime has zero dependencies)
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --no-deps -e .
+          python -m pip install ruff bandit pytest
+
+      - name: Run Ruff lint checks
+        run: ruff check src tests
+
+      - name: Run Bandit SAST scan
+        run: bandit -r src -c pyproject.toml
+
+      - name: Run unittest regression suite
+        run: python -m unittest discover -s tests -p "test_*.py" -v
+
+      - name: Run pytest regression suite
+        run: pytest -v
+
+      - name: Smoke-test live stdio MCP handshake
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json
+          import subprocess
+          import sys
+
+          msgs = [
+              {
+                  "jsonrpc": "2.0",
+                  "id": 1,
+                  "method": "initialize",
+                  "params": {
+                      "protocolVersion": "2025-03-26",
+                      "capabilities": {},
+                      "clientInfo": {"name": "ci-smoke", "version": "1.0"},
+                  },
+              },
+              {"jsonrpc": "2.0", "method": "notifications/initialized"},
+              {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
+              {
+                  "jsonrpc": "2.0",
+                  "id": 3,
+                  "method": "tools/call",
+                  "params": {
+                      "name": "metahuman_status",
+                      "arguments": {"include_bridge_probe": False},
+                  },
+              },
+          ]
+          payload = "\n".join(json.dumps(m, separators=(",", ":")) for m in msgs) + "\n"
+          proc = subprocess.run(
+              [sys.executable, "-m", "metahuman_mcp"],
+              input=payload.encode("utf-8"),
+              capture_output=True,
+              timeout=15,
+              check=True,
+          )
+          lines = [json.loads(line) for line in proc.stdout.decode("utf-8").splitlines() if line.strip()]
+          assert len(lines) == 3, f"Expected 3 responses, got {len(lines)}"
+          assert lines[0]["result"]["serverInfo"]["name"] == "metahuman-mcp"
+          tool_names = {t["name"] for t in lines[1]["result"]["tools"]}
+          assert tool_names == {
+              "metahuman_status",
+              "metahuman_detect_capabilities",
+              "metahuman_list_assets",
+              "metahuman_inspect_dna",
+              "metahuman_validate_dna",
+          }
+          status_obj = json.loads(lines[2]["result"]["content"][0]["text"])
+          assert status_obj["read_only_enforced"] is True
+          assert "codex_auth_present" not in status_obj
+          print("CI stdio handshake smoke test passed:", sorted(tool_names))
+          PY

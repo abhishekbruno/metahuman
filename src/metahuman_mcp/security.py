@@ -1,20 +1,13 @@
-"""Path, URI, and privacy sanitization guards for Windows x64."""
+"""Path, URI, and privacy sanitization guards for Windows x64 and POSIX hosts."""
 
 from __future__ import annotations
 
-import ipaddress
-import ntpath
+from collections.abc import Iterable
 import os
 from pathlib import Path
 import re
 import stat
-from typing import Iterable
 from urllib.parse import urlsplit
-
-try:
-    import ctypes
-except ImportError:  # pragma: no cover
-    ctypes = None
 
 
 class SecurityError(ValueError):
@@ -23,11 +16,13 @@ class SecurityError(ValueError):
 
 _DRIVE_PREFIX_RE = re.compile(r"^[A-Za-z]:[\\/]")
 _CONTROL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f]")
-_UE_PACKAGE_RE = re.compile(r"^/(?:Game|Engine|[A-Za-z0-9_]+)(?:/[A-Za-z0-9_.-]+)*(?:\.[A-Za-z0-9_]+)?$")
+_UE_PACKAGE_RE = re.compile(
+    r"^/(?:Game|Engine|[A-Za-z0-9_]+)(?:/[A-Za-z0-9_.-]+)*(?:\.[A-Za-z0-9_]+)?$"
+)
 
 
 def _is_reparse_point(path: Path) -> bool:
-    """Detect Windows symlinks or directory junctions cleanly."""
+    """Detect symlinks or Windows directory junctions cleanly."""
     try:
         st = path.lstat()
     except OSError:
@@ -36,9 +31,7 @@ def _is_reparse_point(path: Path) -> bool:
         return True
     file_attrs = getattr(st, "st_file_attributes", 0)
     # FILE_ATTRIBUTE_REPARSE_POINT = 0x0400
-    if file_attrs & 0x0400:
-        return True
-    return False
+    return bool(file_attrs & 0x0400)
 
 
 def _reject_unsafe_raw_path(raw: str) -> None:
@@ -46,10 +39,13 @@ def _reject_unsafe_raw_path(raw: str) -> None:
         raise SecurityError("Path must be a non-empty string")
     if _CONTROL_CHAR_RE.search(raw):
         raise SecurityError("Path contains invalid control characters or null bytes")
-    if raw.startswith("\\\\") or raw.startswith("//"):
+    if raw.startswith(("\\\\", "//")):
         raise SecurityError("UNC, device, and extended-prefix paths are rejected")
+    has_win_drive = len(raw) >= 2 and raw[1] == ":" and raw[0].isalpha()
+    if os.name != "nt" and has_win_drive:
+        raise SecurityError("Windows drive-letter paths are rejected on POSIX hosts")
     # Check for NTFS Alternate Data Streams (e.g. file.dna:stream or C:\x:ads).
-    colon_check = raw[2:] if len(raw) >= 2 and raw[1] == ":" and raw[0].isalpha() else raw
+    colon_check = raw[2:] if has_win_drive else raw
     if ":" in colon_check:
         raise SecurityError("NTFS Alternate Data Streams or malformed colons are rejected")
     parts = re.split(r"[\\/]+", raw)
@@ -57,9 +53,10 @@ def _reject_unsafe_raw_path(raw: str) -> None:
         raise SecurityError("Parent directory traversal ('..') is rejected")
 
 
-def _check_no_escaping_reparse_points(candidate: Path, allowed_roots_real: tuple[str, ...]) -> None:
+def _check_no_escaping_reparse_points(
+    candidate: Path, allowed_roots_real: tuple[str, ...]
+) -> None:
     """Verify no intermediate symlink/junction redirects outside allowed roots."""
-    # Walk from anchor/existing ancestor down to candidate checking any reparse points.
     chain: list[Path] = []
     cur = candidate
     while True:
@@ -70,7 +67,7 @@ def _check_no_escaping_reparse_points(candidate: Path, allowed_roots_real: tuple
         cur = parent
     for node in reversed(chain):
         if _is_reparse_point(node):
-            real_node = ntpath.normcase(os.path.realpath(node))
+            real_node = os.path.normcase(os.path.realpath(node))
             if not _is_under_any(real_node, allowed_roots_real):
                 raise SecurityError(f"Symlink/junction escape detected at {node}")
 
@@ -78,7 +75,7 @@ def _check_no_escaping_reparse_points(candidate: Path, allowed_roots_real: tuple
 def _is_under_any(resolved_norm: str, roots_norm: tuple[str, ...]) -> bool:
     for root in roots_norm:
         try:
-            if ntpath.commonpath([root, resolved_norm]) == root:
+            if os.path.commonpath([root, resolved_norm]) == root:
                 return True
         except ValueError:
             # Different drives on Windows raise ValueError.
@@ -99,10 +96,6 @@ def normalize_allowed_roots(
         real = Path(os.path.realpath(os.path.abspath(raw_str)))
         if require_existing and not real.is_dir():
             raise SecurityError(f"Allowed root directory does not exist: {real}")
-        if _is_reparse_point(Path(os.path.abspath(raw_str))):
-            # Reject reparse-point roots whose target differs or points outside themselves cleanly:
-            # resolved real path is already canonicalized above, ensure it's a real directory.
-            pass
         normalized.append(real)
     return tuple(normalized)
 
@@ -122,17 +115,17 @@ def validate_filesystem_path(
     roots_list = list(allowed_roots)
     if not roots_list:
         raise SecurityError("No approved filesystem roots are configured")
-    roots_norm = tuple(ntpath.normcase(os.path.realpath(r)) for r in roots_list)
+    roots_norm = tuple(os.path.normcase(os.path.realpath(r)) for r in roots_list)
 
     if os.path.isabs(raw_str):
-        abs_candidate = Path(ntpath.abspath(raw_str))
+        abs_candidate = Path(os.path.abspath(raw_str))
     else:
         # Anchor relative paths strictly to the first root (workspace root).
-        abs_candidate = Path(ntpath.abspath(os.path.join(str(roots_list[0]), raw_str)))
+        abs_candidate = Path(os.path.abspath(os.path.join(str(roots_list[0]), raw_str)))
 
     _check_no_escaping_reparse_points(abs_candidate, roots_norm)
     resolved_str = os.path.realpath(abs_candidate)
-    resolved_norm = ntpath.normcase(resolved_str)
+    resolved_norm = os.path.normcase(resolved_str)
     if not _is_under_any(resolved_norm, roots_norm):
         raise SecurityError("Path resolves outside approved read-only roots")
 
@@ -171,30 +164,48 @@ def validate_loopback_url(url: str) -> str:
         raise SecurityError("Endpoint URL must be a non-empty string")
     parsed = urlsplit(url.strip())
     if parsed.scheme != "http" or parsed.username or parsed.password or parsed.query or parsed.fragment:
-        raise SecurityError("Only plain loopback HTTP MCP URLs without credentials/query/fragment are allowed")
+        raise SecurityError(
+            "Only plain loopback HTTP MCP URLs without credentials/query/fragment are allowed"
+        )
     host = parsed.hostname or ""
     is_loopback = host.lower() == "localhost"
     if not is_loopback:
+        import ipaddress
+
         try:
             is_loopback = ipaddress.ip_address(host).is_loopback
         except ValueError:
             is_loopback = False
-    if not is_loopback or not parsed.path or (parsed.port is not None and not 1 <= parsed.port <= 65535):
-        raise SecurityError("MCP endpoint must bind strictly to a loopback host with a valid port and path")
+    if (
+        not is_loopback
+        or not parsed.path
+        or (parsed.port is not None and not 1 <= parsed.port <= 65535)
+    ):
+        raise SecurityError(
+            "MCP endpoint must bind strictly to a loopback host with a valid port and path"
+        )
     return url.strip()
 
 
 def sanitize_public_path(path_str: str) -> str:
-    """Mask user profile prefixes for public-facing reports while keeping workspace/engine clarity."""
+    """Mask user home prefixes for public-facing reports while keeping workspace/engine clarity."""
     if not path_str:
         return path_str
     home = os.path.expanduser("~")
     if not home:
         return path_str
-    home_norm = home.replace("/", "\\").rstrip("\\")
-    value_norm = path_str.replace("/", "\\")
-    if ntpath.normcase(value_norm).startswith(ntpath.normcase(home_norm)):
-        suffix = value_norm[len(home_norm) :]
-        if not suffix or suffix.startswith("\\"):
-            return "%USERPROFILE%" + suffix
+    placeholder = "%USERPROFILE%" if os.name == "nt" else "$HOME"
+    if os.name == "nt":
+        home_norm = home.replace("/", "\\").rstrip("\\")
+        value_norm = path_str.replace("/", "\\")
+        if os.path.normcase(value_norm).startswith(os.path.normcase(home_norm)):
+            suffix = value_norm[len(home_norm) :]
+            if not suffix or suffix.startswith("\\"):
+                return placeholder + suffix
+    else:
+        home_norm = home.rstrip("/")
+        if path_str.startswith(home_norm):
+            suffix = path_str[len(home_norm) :]
+            if not suffix or suffix.startswith("/"):
+                return placeholder + suffix
     return path_str

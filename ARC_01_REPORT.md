@@ -10,7 +10,7 @@
 
 - **ARC 01 Audit & Architecture Verdict:** **`PASS`** (All 7 deliverables authored, environment & repository audited with direct evidence, programmatic APIs verified from source, clear integration & security boundaries established).
 - **Host Runtime Readiness for Future MetaHuman Features (ARC 02–05):** **`PARTIAL`**
-  - **Ready for ARC 02 (Offline Stdio MCP & Native DNA Inspector):** Host Python `3.12.10`, Codex CLI `0.171.0` + Codex Desktop `26.1120.6357.0` with local `~/.codex/auth.json`, and UE `5.8.4` (`D:\UE_5.8`) with 3 real `v2.5` archetype `.dna` files are present.
+  - **Ready for ARC 02 (Offline Stdio MCP & Native DNA Inspector):** Host Python `3.12.10`, Codex CLI `0.171.0` + Codex Desktop `26.1120.6357.0`, and UE `5.8.4` (`D:\UE_5.8`) with 3 real `v2.5` archetype `.dna` files are present.
   - **Blocked for Modern UE `MetaHumanCharacter` / `MetaHumanGenerator` Execution (ARC 03):** *MetaHuman Creator Core Data* (`Content/Optional/TextureSynthesis/*.ar`, `Content/Optional/BodyTextures/*.uasset`) is **not installed**; `UnrealEditor.exe` (`unreal-mcp` at `127.0.0.1:8000`) was offline during audit.
   - **Blocked for Legacy `MetaHuman-DNA-Calibration` & Maya Workflows (ARC 04–05):** Autodesk Maya is **not installed**; Python `3.7/3.9/3.10` required by prebuilt `_py3dna.pyd` / `_py3dnacalib.pyd` is **not installed**; `cmake`/`swig`/`cl` are not on `PATH`; and `MetaHuman-DNA-Calibration` v1.3.1 (`DNA 7.1.0`) is **incompatible with UE 5.6+ / 5.8 `.dna` (`FileVersion 2.5`)**.
 

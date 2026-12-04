@@ -2,20 +2,17 @@
 
 from __future__ import annotations
 
-import io
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
-from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
-from metahuman_mcp.config import RuntimeConfig, DEFAULT_ARCHETYPE_DNA_ROOT
-from metahuman_mcp.server import run
-
+from metahuman_mcp.config import DEFAULT_ARCHETYPE_DNA_ROOT, RuntimeConfig
 from tests.dna_fixtures import minimal_valid_v21, minimal_valid_v25
 
 
@@ -29,13 +26,12 @@ def _make_config(tmp_dir: str) -> RuntimeConfig:
 def _send_recv(messages: list[dict], config: RuntimeConfig) -> list[dict]:
     """Feed messages into the server loop and collect responses."""
     lines = "\n".join(json.dumps(m, separators=(",", ":")) for m in messages) + "\n"
-    raw_in = io.BytesIO(lines.encode("utf-8"))
 
     # Capture stdout via subprocess to stay clean
     env = os.environ.copy()
     src_dir = str(Path(__file__).parent.parent / "src")
     existing_pp = env.get("PYTHONPATH", "")
-    env["PYTHONPATH"] = f"{src_dir};{existing_pp}" if existing_pp else src_dir
+    env["PYTHONPATH"] = f"{src_dir}{os.pathsep}{existing_pp}" if existing_pp else src_dir
     env["METAHUMAN_MCP_ALLOWED_ROOTS"] = ";".join(str(r) for r in config.allowed_roots)
 
     proc = subprocess.run(
@@ -44,6 +40,7 @@ def _send_recv(messages: list[dict], config: RuntimeConfig) -> list[dict]:
         capture_output=True,
         timeout=20,
         env=env,
+        check=False,
     )
     output = proc.stdout.decode("utf-8", errors="replace")
     parsed: list[dict] = []
@@ -147,6 +144,7 @@ class TestMCPProtocol(unittest.TestCase):
             capture_output=True,
             timeout=10,
             env=env,
+            check=False,
         )
         output = proc.stdout.decode("utf-8", errors="replace")
         # Should output a parse error (or nothing on oversized line read capped by readline)
@@ -194,6 +192,8 @@ class TestMCPToolExecution(unittest.TestCase):
         self.assertEqual(obj["status"], "ok")
         self.assertTrue(obj["read_only_enforced"])
         self.assertTrue(obj["native_dna_inspector_ready"])
+        self.assertIn("codex_config_exists", obj)
+        self.assertNotIn("codex_auth_present", obj)
 
     def test_metahuman_detect_capabilities(self):
         resp = self._call_tool("metahuman_detect_capabilities", {"include_bridge_probe": False})
@@ -202,6 +202,8 @@ class TestMCPToolExecution(unittest.TestCase):
         self.assertIn("server", obj)
         self.assertIn("adapters", obj)
         self.assertTrue(obj["adapters"]["native_dna_inspector"]["available"])
+        self.assertNotIn("auth_json_present", obj["codex_host"])
+        self.assertNotIn("auth_json_size_bytes", obj["codex_host"])
 
     def test_metahuman_list_assets(self):
         # Create a fake .dna in tmp dir
@@ -237,10 +239,18 @@ class TestMCPToolExecution(unittest.TestCase):
         self.assertFalse(obj["semantic_riglogic_validated"])
 
     def test_inspect_path_outside_root_returns_error(self):
-        resp = self._call_tool("metahuman_inspect_dna", {"path": r"C:\Windows\System32\cmd.exe"})
-        self.assertIsNotNone(resp)
-        result = resp["result"]
-        self.assertTrue(result.get("isError"))
+        outside_dir = tempfile.mkdtemp()
+        try:
+            outside_file = Path(outside_dir) / "outside.dna"
+            outside_file.write_bytes(b"DNA")
+            resp = self._call_tool("metahuman_inspect_dna", {"path": str(outside_file)})
+            self.assertIsNotNone(resp)
+            result = resp["result"]
+            self.assertTrue(result.get("isError"))
+        finally:
+            import shutil
+
+            shutil.rmtree(outside_dir, ignore_errors=True)
 
     def test_inspect_missing_file_returns_error(self):
         resp = self._call_tool("metahuman_inspect_dna", {"path": str(Path(self.tmp) / "missing.dna")})

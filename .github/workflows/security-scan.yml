@@ -1,0 +1,91 @@
+name: Security & Hygiene Scan
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  secret-and-hygiene-scan:
+    name: Secrets, Bandit & Proprietary Asset Guard
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install security scanners
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install bandit detect-secrets ruff
+
+      - name: Run Ruff (all checks including flake8-bandit)
+        run: ruff check src tests
+
+      - name: Run Bandit SAST
+        run: bandit -r src -c pyproject.toml
+
+      - name: Run detect-secrets repository scan
+        run: |
+          detect-secrets scan --exclude-files '\.git/.*' > /tmp/secrets-scan.json
+          python - <<'PY'
+          import json
+          with open("/tmp/secrets-scan.json", encoding="utf-8") as fh:
+              data = json.load(fh)
+          results = data.get("results", {})
+          if results:
+              for fname, findings in results.items():
+                  print(f"SECRET FINDING in {fname}: {findings}")
+              raise SystemExit(1)
+          print("detect-secrets: 0 findings across tracked files.")
+          PY
+
+      - name: Audit tracked files for proprietary assets, auth probing, and personal paths
+        run: |
+          python - <<'PY'
+          import re
+          import subprocess
+          from pathlib import Path
+
+          tracked = subprocess.check_output(["git", "ls-files"], text=True).splitlines()
+          prohibited_exts = {".dna", ".uasset", ".umap", ".dll", ".pyd", ".mll", ".so", ".ma", ".mb", ".ar"}
+          bad_patterns = [
+              ("Windows personal user profile", re.compile(r"C:[\\/]+Users[\\/]+(?!<user>|Public|Default)[A-Za-z0-9._-]+", re.I)),
+              ("Credential token prefix", re.compile(r"(?:sk-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})")),
+          ]
+
+          failures = []
+          for rel in tracked:
+              p = Path(rel)
+              if p.suffix.lower() in prohibited_exts:
+                  failures.append(f"Prohibited binary/asset extension tracked: {rel}")
+              if rel.startswith(".github/workflows/"):
+                  continue
+              try:
+                  text = p.read_text(encoding="utf-8")
+              except UnicodeDecodeError:
+                  continue
+              for label, rx in bad_patterns:
+                  if rx.search(text):
+                      failures.append(f"{label} detected in {rel}")
+              if rel.startswith("src/") and "auth.json" in text:
+                  failures.append(f"Unexpected auth.json reference in runtime code: {rel}")
+
+          if failures:
+              for item in failures:
+                  print("FAIL:", item)
+              raise SystemExit(1)
+          print(f"Repository hygiene audit passed across {len(tracked)} tracked files.")
+          PY

@@ -52,7 +52,7 @@ def main(argv: list[str] | None = None) -> None:
             unreal_endpoint=args.unreal_endpoint,
             legacy_calib_dir=args.legacy_calib_dir,
         )
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         print(f"[metahuman-mcp] FATAL: Failed to load configuration: {exc}", file=sys.stderr)
         sys.exit(1)
 

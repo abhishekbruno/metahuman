@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 import json
 import os
 from pathlib import Path
-from typing import Iterable
 
 from .security import SecurityError, normalize_allowed_roots, validate_loopback_url
 

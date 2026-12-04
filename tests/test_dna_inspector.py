@@ -2,28 +2,29 @@
 
 from __future__ import annotations
 
-import io
+import hashlib
 import os
+from pathlib import Path
 import struct
 import sys
 import tempfile
 import unittest
-from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
-from metahuman_mcp.config import RuntimeConfig, DEFAULT_WORKSPACE_ROOT, DEFAULT_ARCHETYPE_DNA_ROOT
+from metahuman_mcp.config import DEFAULT_ARCHETYPE_DNA_ROOT, RuntimeConfig
 from metahuman_mcp.dna_inspector import (
     DnaParseError,
-    DNA_EOF_MARKER,
     inspect_dna,
     validate_dna,
 )
 from tests.dna_fixtures import (
-    build_descriptor,
     build_definition,
-    build_legacy_v21,
+    build_descriptor,
     build_modern,
+    encode_str,
+    encode_u16,
+    encode_u32,
     minimal_valid_v21,
     minimal_valid_v25,
 )
@@ -136,7 +137,6 @@ class TestModernV25Parser(unittest.TestCase):
 
     def test_v25_missing_desc_layer(self):
         # Build without desc layer
-        from tests.dna_fixtures import build_definition, build_descriptor, encode_u32
         defn = build_definition()
         layers = [("defn", defn)]
         raw = build_modern(5, layers)
@@ -194,7 +194,6 @@ class TestDefinitionValidation(unittest.TestCase):
 
     def test_cyclic_joint_hierarchy_detected(self):
         # 3-node cycle: 0->1->2->0 (no self-parent root)
-        from tests.dna_fixtures import build_descriptor, build_definition, build_modern
         joints = ["root", "spine", "neck"]
         hierarchy = [1, 2, 0]  # cycle: 0->1->2->0
         defn = build_definition(joints=joints, joint_hierarchy=hierarchy)
@@ -208,7 +207,6 @@ class TestDefinitionValidation(unittest.TestCase):
         self.assertFalse(result["valid"])
 
     def test_out_of_range_parent_detected(self):
-        from tests.dna_fixtures import build_descriptor, build_definition, build_modern
         joints = ["root", "spine"]
         hierarchy = [0, 99]  # 99 is out of range
         defn = build_definition(joints=joints, joint_hierarchy=hierarchy)
@@ -221,7 +219,6 @@ class TestDefinitionValidation(unittest.TestCase):
         self.assertEqual(checks_map.get("joint_hierarchy"), "fail")
 
     def test_mismatched_mesh_bs_mapping(self):
-        from tests.dna_fixtures import build_descriptor, build_definition, build_modern
         # from and to arrays of different length
         defn = build_definition(mesh_bs_from=[0, 1], mesh_bs_to=[0])
         desc = build_descriptor(lod_count=0)
@@ -295,10 +292,6 @@ class TestMalformedInputs(unittest.TestCase):
 
     def test_huge_vector_count_in_desc(self):
         """Oversized metadata count must be capped, not allocate unbounded memory."""
-        desc = build_descriptor()
-        # Metadata count field: appears after name(var) + archetype(2) + gender(2) + age(2)
-        # We can patch it. Build descriptor up to that point.
-        from tests.dna_fixtures import encode_str, encode_u16, encode_u32
         part = encode_str("TestMH") + encode_u16(2) + encode_u16(0) + encode_u16(25)
         # Inject huge metadata count
         bad_desc = part + encode_u32(0x7FFFFFFF) + b"\x00" * 16
@@ -332,7 +325,7 @@ class TestUE584ArchetypeDNA(unittest.TestCase):
     """
 
     ARCHETYPE_DIR = DEFAULT_ARCHETYPE_DNA_ROOT
-    EXPECTED_FILES = ["SKM_Face.dna", "SKM_Body.dna", "body_head_combined.dna"]
+    EXPECTED_FILES = ("SKM_Face.dna", "SKM_Body.dna", "body_head_combined.dna")
 
     @classmethod
     def setUpClass(cls):
@@ -405,21 +398,26 @@ class TestUE584ArchetypeDNA(unittest.TestCase):
             self.assertTrue(result["valid"], msg=f"{fname} failed: {result.get('checks')}")
 
     def test_archetype_files_unmodified_after_inspection(self):
-        """Verify inspection is truly read-only by checking file sizes after all tests."""
+        """Verify inspection & validation are strictly read-only via SHA-256 before and after."""
         self._skip_if_unavailable()
-        sizes_before = {}
+        hashes_before: dict[str, tuple[int, str]] = {}
         for fname in self.EXPECTED_FILES:
             p = self.ARCHETYPE_DIR / fname
             if p.is_file():
-                sizes_before[fname] = p.stat().st_size
+                with p.open("rb") as fh:
+                    hashes_before[fname] = (p.stat().st_size, hashlib.file_digest(fh, "sha256").hexdigest())
 
-        # Run inspection
-        for fname, size_before in sizes_before.items():
-            inspect_dna(str(self.ARCHETYPE_DIR / fname), config=self.config)
-
-        for fname, size_before in sizes_before.items():
-            size_after = (self.ARCHETYPE_DIR / fname).stat().st_size
-            self.assertEqual(size_before, size_after, f"{fname} size changed after inspection!")
+        for fname, (size_before, sha_before) in hashes_before.items():
+            full = str(self.ARCHETYPE_DIR / fname)
+            insp = inspect_dna(full, config=self.config)
+            val = validate_dna(full, config=self.config)
+            self.assertEqual(insp["sha256"], sha_before)
+            self.assertEqual(val["sha256"], sha_before)
+            p = self.ARCHETYPE_DIR / fname
+            with p.open("rb") as fh:
+                sha_after = hashlib.file_digest(fh, "sha256").hexdigest()
+            self.assertEqual(size_before, p.stat().st_size, f"{fname} size changed after inspection!")
+            self.assertEqual(sha_before, sha_after, f"{fname} SHA-256 changed after inspection!")
 
 
 if __name__ == "__main__":

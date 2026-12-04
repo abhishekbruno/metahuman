@@ -15,7 +15,6 @@ from . import SERVER_NAME, SUPPORTED_PROTOCOL_VERSIONS, __version__
 from .config import MCP_MAX_LINE_BYTES, RuntimeConfig
 from .tools import TOOLS, execute_tool
 
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
@@ -82,7 +81,7 @@ def _handle_tools_call(params: dict[str, Any], config: RuntimeConfig) -> dict[st
         raise ValueError("'name' field is required in tools/call params")
     arguments = params.get("arguments") or {}
     if not isinstance(arguments, dict):
-        raise ValueError("'arguments' must be an object in tools/call params")
+        raise TypeError("'arguments' must be an object in tools/call params")
     return execute_tool(name, arguments, config)
 
 
@@ -174,10 +173,10 @@ def run(config: RuntimeConfig, *, _stdin: io.RawIOBase | None = None, _stdout: i
                 if not is_notification:
                     _send(_rpc_error(req_id, _ERR_METHOD_NOT_FOUND, f"Method not found: {method!r}"))
 
-        except ValueError as exc:
+        except (ValueError, TypeError) as exc:
             if not is_notification:
                 _send(_rpc_error(req_id, _ERR_INVALID_PARAMS, str(exc)))
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             _log(f"unhandled error handling method={method!r}: {type(exc).__name__}: {exc}")
             if not is_notification:
                 _send(_rpc_error(req_id, _ERR_INTERNAL, f"Internal server error: {exc}"))

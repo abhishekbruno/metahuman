@@ -13,6 +13,13 @@ authors = [{ name = "abhishekbruno" }]
 keywords = ["metahuman", "unreal-engine", "dna", "mcp", "codex"]
 dependencies = []
 
+[project.optional-dependencies]
+dev = [
+    "ruff>=0.8.0",
+    "bandit>=1.8.0",
+    "pytest>=8.0.0",
+]
+
 [project.scripts]
 metahuman-mcp = "metahuman_mcp.__main__:main"
 metahuman-doctor = "metahuman_mcp.doctor:main"
@@ -21,3 +28,37 @@ metahuman-install = "metahuman_mcp.install:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["metahuman_mcp*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "."]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "S", "SIM", "PIE", "TRY", "PLW", "RUF"]
+ignore = [
+    "E501",    # long descriptions / binary docs handled cleanly without noisy wraps
+    "TRY003",  # explicit inline exception messages preferred over wrapper subclasses
+    "TRY300",  # natural return in try block improves readability
+    "S101",    # assert in test fixtures/tests
+    "S104",    # no network binds exist
+    "S108",    # explicit test temp checks
+    "S110",    # handled try/except/pass on optional probe fields
+    "S310",    # validate_loopback_url strictly restricts urlopen to http loopback
+    "S404",    # subprocess used cleanly with shell=False and validated executables
+    "S603",    # subprocess called with explicit argument arrays, never shell=True
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*.py" = ["S", "B", "SIM", "TRY", "PLW", "RUF"]
+
+[tool.ruff.lint.isort]
+force-sort-within-sections = true
+
+[tool.bandit]
+targets = ["src"]
+skips = ["B310"]  # urllib.request.urlopen targets validated loopback HTTP endpoints only

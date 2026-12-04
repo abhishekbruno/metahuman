@@ -6,6 +6,7 @@ __pycache__/
 venv/
 env/
 .pytest_cache/
+.ruff_cache/
 
 # Proprietary Epic / Autodesk / MetaHuman binaries & assets (never redistribute)
 *.dna

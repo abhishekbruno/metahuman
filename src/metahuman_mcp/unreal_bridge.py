@@ -62,7 +62,7 @@ def _parse_mcp_http_payload(raw_bytes: bytes, content_type: str) -> list[dict[st
     if not text:
         return []
     ctype = content_type.lower()
-    if "text/event-stream" in ctype or text.startswith("event:") or text.startswith("data:"):
+    if "text/event-stream" in ctype or text.startswith(("event:", "data:")):
         messages: list[dict[str, Any]] = []
         data_lines: list[str] = []
         for raw_line in text.splitlines():

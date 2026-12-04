@@ -21,11 +21,9 @@ import struct
 from typing import Any
 
 from .config import (
-    MAX_DNA_FILE_BYTES,
     MAX_INDEX_ENTRIES,
     MAX_MESH_NAMES_RETURNED,
     MAX_METADATA_ENTRIES,
-    MAX_SECTION_PARSE_BYTES,
     MAX_STRING_BYTES,
     MAX_VECTOR_ELEMENTS,
     RuntimeConfig,
@@ -286,7 +284,7 @@ def _parse_descriptor(
         warnings.append(f"Unrecognized translationUnit enum value: {translation_unit_raw}")
     if rotation_unit_raw not in ROTATION_UNIT_MAP:
         warnings.append(f"Unrecognized rotationUnit enum value: {rotation_unit_raw}")
-    for axis_name, axis_val in zip(("xAxis", "yAxis", "zAxis"), coord_raw):
+    for axis_name, axis_val in zip(("xAxis", "yAxis", "zAxis"), coord_raw, strict=True):
         if axis_val not in DIRECTION_MAP:
             warnings.append(f"Unrecognized coordinateSystem.{axis_name} value: {axis_val}")
 
@@ -810,7 +808,7 @@ def _inspect_open_file(
 
         data_start = _HEADER_STRUCT.size + table_size
         data_end = file_size - len(DNA_EOF_MARKER)
-        for sec_name, off in zip(LEGACY_SECTION_ORDER, offsets):
+        for sec_name, off in zip(LEGACY_SECTION_ORDER, offsets, strict=True):
             if off != 0 and (off < data_start or off >= data_end):
                 raise DnaParseError(
                     "invalid_section_offset",

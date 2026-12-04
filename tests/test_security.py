@@ -1,12 +1,16 @@
-"""Unit tests for the security module."""
+"""Unit and regression tests for path, URL, redirect, junction, and privacy security."""
 
 from __future__ import annotations
 
+from http.server import BaseHTTPRequestHandler, HTTPServer
 import os
+from pathlib import Path
+import shutil
+import subprocess
 import sys
 import tempfile
+import threading
 import unittest
-from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
@@ -18,6 +22,7 @@ from metahuman_mcp.security import (
     validate_loopback_url,
     validate_ue_package_path,
 )
+from metahuman_mcp.unreal_bridge import UnrealBridgeClient, safe_probe_unreal_bridge
 
 
 class TestNormalizeAllowedRoots(unittest.TestCase):
@@ -25,7 +30,6 @@ class TestNormalizeAllowedRoots(unittest.TestCase):
         self.tmp = tempfile.mkdtemp()
 
     def tearDown(self):
-        import shutil
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_valid_existing_dir(self):
@@ -34,12 +38,13 @@ class TestNormalizeAllowedRoots(unittest.TestCase):
         self.assertIsInstance(roots[0], Path)
 
     def test_nonexistent_root_raises_when_required(self):
+        missing = os.path.join(self.tmp, "nonexistent_subdir_789")
         with self.assertRaises(SecurityError):
-            normalize_allowed_roots([r"C:\NoSuchPath_xyz_789"], require_existing=True)
+            normalize_allowed_roots([missing], require_existing=True)
 
     def test_traversal_in_root_rejected(self):
         with self.assertRaises(SecurityError):
-            normalize_allowed_roots([self.tmp + r"\..\.."], require_existing=False)
+            normalize_allowed_roots([os.path.join(self.tmp, "..", "..")], require_existing=False)
 
     def test_unc_path_rejected(self):
         with self.assertRaises(SecurityError):
@@ -50,21 +55,31 @@ class TestNormalizeAllowedRoots(unittest.TestCase):
             normalize_allowed_roots([""], require_existing=False)
 
     def test_control_char_rejected(self):
+        bad = os.path.join(self.tmp, "path\x00hack")
         with self.assertRaises(SecurityError):
-            normalize_allowed_roots(["C:\\path\x00hack"], require_existing=False)
+            normalize_allowed_roots([bad], require_existing=False)
 
 
 class TestValidateFilesystemPath(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
+        self.outside_tmp = tempfile.mkdtemp()
         self.allowed = [Path(self.tmp)]
-        # Create a test .dna file
         self.dna_file = Path(self.tmp) / "test.dna"
         self.dna_file.write_bytes(b"test")
+        self.outside_dna = Path(self.outside_tmp) / "outside.dna"
+        self.outside_dna.write_bytes(b"outside")
+        self._junction_paths: list[Path] = []
 
     def tearDown(self):
-        import shutil
+        for jp in self._junction_paths:
+            if os.path.exists(jp):
+                try:
+                    os.rmdir(jp)
+                except OSError:
+                    pass
         shutil.rmtree(self.tmp, ignore_errors=True)
+        shutil.rmtree(self.outside_tmp, ignore_errors=True)
 
     def test_valid_file_in_root(self):
         result = validate_filesystem_path(
@@ -75,22 +90,23 @@ class TestValidateFilesystemPath(unittest.TestCase):
     def test_path_outside_root_rejected(self):
         with self.assertRaises(SecurityError):
             validate_filesystem_path(
-                r"C:\Windows\System32\cmd.exe",
+                str(self.outside_dna),
                 self.allowed,
-                must_exist=False,
+                allowed_extensions=(".dna",),
+                must_exist=True,
             )
 
     def test_traversal_rejected(self):
         with self.assertRaises(SecurityError):
             validate_filesystem_path(
-                str(self.dna_file) + r"\..\..\..\Windows",
+                os.path.join(str(self.dna_file), "..", "..", "outside.dna"),
                 self.allowed,
                 must_exist=False,
             )
 
     def test_wrong_extension_rejected(self):
         txt = Path(self.tmp) / "test.txt"
-        txt.write_text("x")
+        txt.write_text("x", encoding="utf-8")
         with self.assertRaises(SecurityError):
             validate_filesystem_path(
                 str(txt), self.allowed, allowed_extensions=(".dna",), must_exist=True
@@ -110,7 +126,6 @@ class TestValidateFilesystemPath(unittest.TestCase):
             validate_filesystem_path(r"\\server\share\file.dna", self.allowed, must_exist=False)
 
     def test_ads_rejected(self):
-        # NTFS Alternate Data Stream colon after drive letter
         with self.assertRaises(SecurityError):
             validate_filesystem_path(
                 str(self.dna_file) + ":stream",
@@ -132,6 +147,38 @@ class TestValidateFilesystemPath(unittest.TestCase):
         )
         self.assertTrue(result.is_dir())
 
+    @unittest.skipUnless(os.name == "nt", "Windows NTFS junction escape check")
+    def test_windows_junction_escape_rejected(self):
+        junction = Path(self.tmp) / "escape_junction"
+        proc = subprocess.run(
+            ["cmd", "/c", "mklink", "/J", str(junction), self.outside_tmp],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if proc.returncode != 0:
+            self.skipTest(f"mklink /J unavailable: {proc.stderr or proc.stdout}")
+        self._junction_paths.append(junction)
+        with self.assertRaises(SecurityError):
+            validate_filesystem_path(
+                str(junction / "outside.dna"),
+                self.allowed,
+                allowed_extensions=(".dna",),
+                must_exist=True,
+            )
+
+    @unittest.skipIf(os.name == "nt", "POSIX symlink escape check")
+    def test_posix_symlink_escape_rejected(self):
+        link_path = Path(self.tmp) / "escape_link.dna"
+        os.symlink(self.outside_dna, link_path)
+        with self.assertRaises(SecurityError):
+            validate_filesystem_path(
+                str(link_path),
+                self.allowed,
+                allowed_extensions=(".dna",),
+                must_exist=True,
+            )
+
 
 class TestValidateLoopbackUrl(unittest.TestCase):
     def test_valid_loopback(self):
@@ -146,6 +193,10 @@ class TestValidateLoopbackUrl(unittest.TestCase):
         with self.assertRaises(SecurityError):
             validate_loopback_url("http://evil.com/mcp")
 
+    def test_non_loopback_ipv4_rejected(self):
+        with self.assertRaises(SecurityError):
+            validate_loopback_url("http://192.168.1.50:8000/mcp")
+
     def test_https_rejected(self):
         with self.assertRaises(SecurityError):
             validate_loopback_url("https://127.0.0.1:8000/mcp")
@@ -157,6 +208,37 @@ class TestValidateLoopbackUrl(unittest.TestCase):
     def test_query_string_rejected(self):
         with self.assertRaises(SecurityError):
             validate_loopback_url("http://127.0.0.1:8000/mcp?foo=bar")
+
+
+class TestUnrealBridgeNetworkHardening(unittest.TestCase):
+    def test_http_redirect_blocked(self):
+        class _RedirectHandler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                self.send_response(302)
+                self.send_header("Location", "http://127.0.0.1:1/redirected")
+                self.end_headers()
+
+            def log_message(self, format, *args):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), _RedirectHandler)
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            res = safe_probe_unreal_bridge(f"http://127.0.0.1:{port}/mcp", timeout_sec=2.0)
+            self.assertTrue(res.reachable)
+            self.assertFalse(res.mcp_initialized)
+            self.assertIsNotNone(res.error)
+            self.assertIn("redirect", res.error.lower())
+        finally:
+            server.shutdown()
+            thread.join(timeout=2.0)
+            server.server_close()
+
+    def test_non_loopback_client_rejected_before_network(self):
+        with self.assertRaises(SecurityError):
+            UnrealBridgeClient("http://example.com/mcp")
 
 
 class TestValidateUePackagePath(unittest.TestCase):
@@ -178,10 +260,11 @@ class TestSanitizePublicPath(unittest.TestCase):
         home = Path.home()
         path = str(home / "some" / "subdir")
         result = sanitize_public_path(path)
-        self.assertTrue(result.startswith("%USERPROFILE%"))
+        expected_prefix = "%USERPROFILE%" if os.name == "nt" else "$HOME"
+        self.assertTrue(result.startswith(expected_prefix))
 
     def test_non_home_path_unchanged(self):
-        path = r"D:\work\metahuman\data.dna"
+        path = r"D:\work\metahuman\data.dna" if os.name == "nt" else "/opt/metahuman/data.dna"
         result = sanitize_public_path(path)
         self.assertEqual(result, path)
 

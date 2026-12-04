@@ -7,7 +7,6 @@ stdout is used exclusively for JSON-RPC; all diagnostics go to stderr.
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 from typing import Any
 
@@ -15,7 +14,6 @@ from .capabilities import detect_capabilities, get_status
 from .config import MAX_LIST_ASSETS, RuntimeConfig
 from .dna_inspector import DnaParseError, inspect_dna, validate_dna
 from .security import SecurityError, sanitize_public_path, validate_filesystem_path
-
 
 # ---------------------------------------------------------------------------
 # Tool schema registry
@@ -194,7 +192,7 @@ def execute_tool(
         return _error_result("security_violation", str(exc))
     except (OSError, PermissionError) as exc:
         return _error_result("io_error", str(exc))
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         return _error_result("internal_error", f"Unexpected error: {type(exc).__name__}: {exc}")
 
 
@@ -222,20 +220,27 @@ def _list_assets(arguments: dict[str, Any], config: RuntimeConfig) -> dict[str, 
     truncated = False
     for root in search_roots:
         for dna_path in sorted(root.rglob("*.dna")):
-            if not dna_path.is_file():
+            try:
+                canonical = validate_filesystem_path(
+                    dna_path,
+                    [root],
+                    allowed_extensions=(".dna",),
+                    must_exist=True,
+                )
+            except (SecurityError, OSError):
                 continue
             if len(assets) >= cap:
                 truncated = True
                 break
             try:
-                st = dna_path.stat()
+                st = canonical.stat()
                 size = st.st_size
             except OSError:
                 size = -1
             assets.append(
                 {
-                    "path": sanitize_public_path(str(dna_path)),
-                    "name": dna_path.name,
+                    "path": sanitize_public_path(str(canonical)),
+                    "name": canonical.name,
                     "size_bytes": size,
                     "root": sanitize_public_path(str(root)),
                 }

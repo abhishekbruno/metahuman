@@ -1,6 +1,6 @@
 # MetaHuman Extension Phased Roadmap (`ROADMAP.md`)
 
-**Scope Status:** **ARC 01 complete. ARC 02 complete.** ARC 03 has NOT started.
+**Scope Status:** **ARC 01 complete. ARC 02 & ARC 02.1 complete.** ARC 03 has NOT started.
 
 ---
 
@@ -10,7 +10,10 @@
 [ARC 01: Audit & Architecture]  (CURRENT - COMPLETE)
        |
        v
-[ARC 02: Read-Only Local Stdio MCP & Native DNA Inspector]
+[ARC 02: Read-Only Local Stdio MCP & Native DNA Inspector]  (COMPLETE)
+       |
+       v
+[ARC 02.1: CI, Security & Integration Hardening]         (COMPLETE)
        |
        +---> [ARC 03: Modern UE 5.8 Bridge & Optional Editor Toolset]
        |
@@ -32,7 +35,7 @@
 **Goal:** Ship a standalone, zero-dependency (Python 3.12 stdlib) local `stdio` MCP server (`metahuman-mcp`) implementing all 5 initial read-only contracts cleanly without modifying `D:\work\unreal-codex-mcp-integration`.
 
 - **Scope & Components:**
-  1. `metahuman_mcp_server.py`: Stdio JSON-RPC 2.0 MCP server (`initialize`, `tools/list`, `tools/call`) registered in `.codex/config.toml` (`[mcp_servers.metahuman-mcp]`), reusing Codex local auth context (`~/.codex/auth.json` presence check only).
+  1. `server.py` / `tools.py`: Stdio JSON-RPC 2.0 MCP server (`initialize`, `tools/list`, `tools/call`) registered in `.codex/config.toml` (`[mcp_servers."metahuman-mcp"]`), running inside Codex's local stdio context without probing authentication files.
   2. `native_dna_inspector.py`: Clean-room pure-Python binary `.dna` reader supporting both legacy `FileVersion 2.1` (`SectionLookupTable` + `"AND"` EOF) and modern `FileVersion 2.2–2.8` (`IndexTable` layer metadata + bounded offset checks + `desc` descriptor extraction).
   3. `capability_detector.py`: Windows x64 probe for UE 5.6+/5.8, MetaHuman plugins, `IsOptionalMetaHumanContentInstalled` filesystem markers (`Optional/TextureSynthesis/*.ar`, `Optional/BodyTextures/*.uasset`), Python runtimes, Maya, user-configured `MetaHuman-DNA-Calibration`, and live `unreal-mcp` loopback status.
   4. **Initial 5 Read-Only Tools:** `metahuman_detect_capabilities`, `metahuman_status`, `metahuman_list_assets`, `metahuman_inspect_dna`, `metahuman_validate_dna`.

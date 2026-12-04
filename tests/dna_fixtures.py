@@ -7,7 +7,6 @@ exact binary wire format observed from UE 5.8.4 / DNA SDK headers.
 from __future__ import annotations
 
 import struct
-from typing import Any
 
 _U32 = struct.Struct(">I")
 _U16 = struct.Struct(">H")

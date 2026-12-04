@@ -18,10 +18,11 @@ from __future__ import annotations
 
 import argparse
 import datetime
+from pathlib import Path
 import re
 import shutil
 import sys
-from pathlib import Path
+import tomllib
 
 SERVER_KEY = "metahuman-mcp"
 
@@ -36,7 +37,7 @@ def _default_server_exe() -> str:
 
 
 def _timestamp() -> str:
-    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    return datetime.datetime.now(datetime.UTC).strftime("%Y%m%dT%H%M%SZ")
 
 
 def _load_toml_text(path: Path) -> str:
@@ -55,26 +56,42 @@ def _has_server_entry(text: str, key: str) -> bool:
     return bool(pattern.search(text))
 
 
-def _remove_server_entry(text: str, key: str) -> str:
-    """Remove [mcp_servers.<key>] stanza and its key-value lines (quoted or unquoted)."""
-    pattern = re.compile(
-        r'^\s*\[mcp_servers\.(?:"?' + re.escape(key) + r'"?)\s*\][^\[]*',
-        re.MULTILINE | re.DOTALL,
+_SECTION_HEADER_RE = re.compile(r"^\s*\[([^\[\]]+)\]\s*(?:#.*)?$")
+
+
+def _is_target_section(header_body: str, key: str) -> bool:
+    escaped = re.escape(key)
+    return bool(
+        re.match(rf'^mcp_servers\.(?:"{escaped}"|{escaped})(?:\.|$)', header_body.strip())
     )
-    result = pattern.sub("", text)
-    # Clean up excess blank lines
+
+
+def _remove_server_entry(text: str, key: str) -> str:
+    """Remove [mcp_servers.<key>] stanza and subtables cleanly, preserving multiline values."""
+    kept_lines: list[str] = []
+    skipping = False
+    for line in text.splitlines(keepends=True):
+        m = _SECTION_HEADER_RE.match(line)
+        if m:
+            skipping = _is_target_section(m.group(1), key)
+            if skipping:
+                continue
+        elif skipping:
+            continue
+        kept_lines.append(line)
+
+    result = "".join(kept_lines)
     result = re.sub(r"\n{3,}", "\n\n", result)
-    return result.strip() + "\n"
+    stripped = result.strip()
+    return (stripped + "\n") if stripped else ""
 
 
 def _build_stanza(py_exe: str, workspace: str) -> str:
     """Build the TOML stanza for the metahuman-mcp stdio server."""
-    # Use forward slashes for TOML portability on Windows too
     py_exe_toml = py_exe.replace("\\", "\\\\")
     workspace_toml = workspace.replace("\\", "\\\\")
     return (
         f'\n[mcp_servers."{SERVER_KEY}"]\n'
-        f'type = "stdio"\n'
         f'command = "{py_exe_toml}"\n'
         f'args = ["-m", "metahuman_mcp"]\n'
         f'env = {{"PYTHONPATH" = "{workspace_toml}\\\\src"}}\n'
@@ -106,6 +123,7 @@ def run_install(
             print(f"[install] '{SERVER_KEY}' entry not found in {config_path}; nothing to do.")
             return 0
         new_text = _remove_server_entry(text, SERVER_KEY)
+        tomllib.loads(new_text)
         if dry_run:
             print(f"[install] DRY RUN — would remove '{SERVER_KEY}' from {config_path}")
             return 0
@@ -123,9 +141,11 @@ def run_install(
     stanza = _build_stanza(py_exe, workspace)
 
     if already_present:
-        new_text = _remove_server_entry(text, SERVER_KEY) + stanza
+        cleaned = _remove_server_entry(text, SERVER_KEY)
+        new_text = (cleaned.rstrip("\n") + "\n" + stanza) if cleaned else stanza.lstrip("\n")
     else:
         new_text = text.rstrip("\n") + "\n" + stanza
+    tomllib.loads(new_text)
 
     if dry_run:
         print(f"[install] DRY RUN — would write to {config_path}")

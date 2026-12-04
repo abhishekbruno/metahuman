@@ -30,4 +30,4 @@
 3. **Repository Hygiene (`.gitignore` Enforcement for ARC 02+):**
    - Future implementation directories must ignore `*.dna`, `*.pyd`, `*.dll`, `*.mll`, `*.so`, `*.uasset`, `*.umap`, `*.ma`, `*.mb`, `*.zip`, `.venv/`, and `scratch/`.
 4. **Clean-Room Scratch Cleanup Note:**
-   - Temporary inspection artifacts downloaded during ARC 01 exist strictly outside `d:\work\metahuman\` in the session scratch directory (`C:\Users\zone\.gemini\antigravity\brain\9d1d2aa9-b540-4744-b2f7-a5a18d1b29b2\scratch\`) and are not part of deliverables.
+   - Temporary inspection artifacts downloaded during ARC 01 exist strictly outside `d:\work\metahuman\` in an isolated session scratch directory (`%USERPROFILE%\.gemini\antigravity\brain\<conversation-id>\scratch\`) and are not part of deliverables.

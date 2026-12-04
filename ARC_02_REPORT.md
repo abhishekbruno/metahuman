@@ -61,7 +61,7 @@ Implemented in `security.py` and enforced at all entry points:
 - NTFS Alternate Data Stream colon rejection
 - Symlink/junction escape detection via `lstat()` + `realpath` comparison
 - Bounded parsing: 256 MB file cap, 8 MB section cap, 128 IndexTable entries max, 1024 metadata entries max, 250,000 vector elements max, 65,536 string bytes max
-- Auth token boundary: `~/.codex/auth.json` — existence and size checked only; content never read, logged, or transmitted
+- Auth & secret boundary: no authentication files or tokens are probed, stat'd, read, logged, or transmitted (auth probing removed in ARC 02.1)
 
 ### Phase 05 — Codex Integration
 
@@ -73,7 +73,6 @@ Registered:     %USERPROFILE%\.codex\config.toml — line 183
 Stanza added:
 ```toml
 [mcp_servers."metahuman-mcp"]
-type = "stdio"
 command = "C:\\...\\python.exe"
 args = ["-m", "metahuman_mcp"]
 env = {"PYTHONPATH" = "D:\\work\\metahuman\\src"}
@@ -83,13 +82,15 @@ Existing servers preserved: `unreal-mcp`, `wolfbook`, `node_repl`.
 
 ### Phase 06 — Testing & Release
 
-| Test File | Tests | Result |
+| Test File | ARC 02 Methods | Result |
 |---|---|---|
-| `tests/test_security.py` | 21 | ✅ PASS |
-| `tests/test_dna_inspector.py` | 29 (incl. 6 UE 5.8.4 archetype DNA) | ✅ PASS |
-| `tests/test_mcp_server.py` | 20 | ✅ PASS |
-| `tests/test_installer.py` | 8 | ✅ PASS |
-| **Total** | **84 tests in 3.68s** | **✅ OK** |
+| `tests/test_security.py` | 27 | ✅ PASS |
+| `tests/test_dna_inspector.py` | 31 (incl. 6 UE 5.8.4 archetype DNA) | ✅ PASS |
+| `tests/test_mcp_server.py` | 17 | ✅ PASS |
+| `tests/test_installer.py` | 9 | ✅ PASS |
+| **Total (ARC 02)** | **84 tests in 3.68s** | **✅ OK** |
+
+*(Note: Table reconciled in ARC 02.1 — an earlier draft miscounted the per-file breakdown as 21/29/20/8. Additional hardening regression tests added in ARC 02.1 are documented in `ARC_02_1_REPORT.md`.)*
 
 Fixtures file: `tests/dna_fixtures.py` — synthetic only, no proprietary DNA committed.
 
@@ -158,7 +159,7 @@ All 3 archetype files verified read-only (file sizes unchanged after inspection)
 | Existing Codex servers preserved | `unreal-mcp`, `wolfbook`, `node_repl` confirmed in config.toml after install |
 | UE archetype DNA files unmodified | File sizes identical before/after test run |
 | No proprietary DNA files committed | No `.dna` files in git working tree |
-| No auth token read | `auth.json` size checked only; content never accessed |
+| No auth files accessed | Never probes, stats, reads, or transmits auth files |
 | No external network calls | Only loopback `127.0.0.1:8000` (offline probe) |
 
 ---

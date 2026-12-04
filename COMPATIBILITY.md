@@ -12,9 +12,9 @@ All findings below were directly observed on **2026-11-29** on the target Window
 | **Unreal Engine 5.8** | **UE 5.8.4** (`Changelist 58902052`, `++UE5+Release-5.8`, `CompatibleChangelist 55116800`) at `D:\UE_5.8` | **VERIFIED** | `D:\UE_5.8\Engine\Build\Build.version`, Launcher manifest `UE_5.8`, `HKCU:\SOFTWARE\Epic Games\Unreal Engine\Builds` |
 | **Unreal Engine 4.0 Registry** | Registry key `HKLM:\...\Unreal Engine\4.0 -> C:\Program Files\Epic Games\4.0\` | **STALE / ABSENT** | `Test-Path "C:\Program Files\Epic Games\4.0"` returned `False` |
 | **Quixel Bridge** | `QuixelBridge_5.8` (`5.8.0-55116800`) mapped to `D:\UE_5.8` | **VERIFIED** | Epic Games Launcher `.item` manifest |
-| **Codex CLI** | `codex-cli 0.171.0` (`C:\Users\zone\AppData\Roaming\npm\codex.cmd`) | **VERIFIED** | `cmd /c codex --version` (`codex.ps1` blocked by PowerShell ExecutionPolicy) |
-| **Codex Desktop & Auth** | `OpenAI.Codex_26.1120.6357.0_x64__2p2nqsd0c76g0`; `~/.codex/auth.json` present (`4,271` bytes); Node.js `v24.21.0` | **VERIFIED** | `Get-Process`, `node --version`, `Test-Path ~/.codex/auth.json` |
-| **Host Python** | **Python 3.12.10** (`C:\Users\zone\AppData\Local\Programs\Python\Python312\python.exe`) | **VERIFIED** | `python --version`, `py -0p` (no 3.7/3.9/3.10, no conda, no `uv`) |
+| **Codex CLI** | `codex-cli 0.171.0` (`%APPDATA%\npm\codex.cmd`) | **VERIFIED** | `cmd /c codex --version` (`codex.ps1` blocked by PowerShell ExecutionPolicy) |
+| **Codex Desktop** | `OpenAI.Codex_26.1120.6357.0_x64__2p2nqsd0c76g0`; Node.js `v24.21.0` | **VERIFIED** | `Get-Process`, `node --version` |
+| **Host Python** | **Python 3.12.10** (`%LOCALAPPDATA%\Programs\Python\Python312\python.exe`) | **VERIFIED** | `python --version`, `py -0p` (no 3.7/3.9/3.10, no conda, no `uv`) |
 | **UE 5.8 Embedded Python** | **Python 3.11.8** (`D:\UE_5.8\Engine\Binaries\ThirdParty\Python3\Win64\python.exe`) | **VERIFIED** | Direct execution `--version` |
 | **Autodesk Maya** | None installed | **ABSENT** | No `C:\Program Files\Autodesk`, no Maya uninstall/registry entries |
 | **C++ Build Toolchain** | VS Build Tools 2026 (`18.11.0`) at `C:\Program Files (x86)\Microsoft Visual Studio\18\BuildTools` | **PARTIAL** | Registry uninstall key present; `cmake`, `cl`, `msbuild`, `swig` absent from `PATH` |

@@ -1,7 +1,7 @@
 """Environment, Unreal Engine, MetaHuman, and Codex host capability detection.
 
-All probes are strictly read-only. This module never reads authentication
-secret files (such as `~/.codex/auth.json`), never installs software, never
+All probes are strictly read-only. This module never probes, reads, stats,
+or transmits authentication files or secrets, never installs software, never
 vendors Epic binaries, and never executes incompatible native Maya/Python
 libraries inside the host MCP server process.
 """
@@ -13,12 +13,13 @@ import os
 from pathlib import Path
 import platform
 import shutil
-import subprocess
+import subprocess  # nosec B404
 import sys
 from typing import Any
 
 from . import SERVER_NAME, SUPPORTED_PROTOCOL_VERSIONS, __version__
 from .config import DEFAULT_ARCHETYPE_DNA_ROOT, RuntimeConfig
+from .security import sanitize_public_path
 from .unreal_bridge import safe_probe_unreal_bridge
 
 _OPTIONAL_CORE_MARKERS = (
@@ -93,7 +94,7 @@ def _probe_python_version_exe(exe_path: Path) -> str | None:
     if not exe_path.is_file():
         return None
     try:
-        proc = subprocess.run(
+        proc = subprocess.run(  # nosec B603
             [str(exe_path), "--version"],
             capture_output=True,
             text=True,
@@ -202,7 +203,7 @@ def _detect_maya_windows() -> dict[str, Any]:
         except ImportError:
             pass
 
-    prog_files = Path(os.environ.get("ProgramFiles", r"C:\Program Files"))
+    prog_files = Path(os.environ.get("PROGRAMFILES", r"C:\Program Files"))
     autodesk_dir = prog_files / "Autodesk"
     if autodesk_dir.is_dir():
         for entry in sorted(autodesk_dir.glob("Maya*")):
@@ -216,30 +217,13 @@ def _detect_maya_windows() -> dict[str, Any]:
 
 
 def _detect_codex_host() -> dict[str, Any]:
-    home = Path.home()
-    codex_dir = home / ".codex"
-    config_toml = codex_dir / "config.toml"
-    auth_json = codex_dir / "auth.json"
-
-    # Security boundary: check ONLY existence and file size of auth.json; NEVER read its bytes.
-    auth_present = False
-    auth_size = 0
-    try:
-        if auth_json.is_file():
-            st = auth_json.stat()
-            auth_present = st.st_size > 0
-            auth_size = st.st_size
-    except OSError:
-        auth_present = False
-
+    """Detect local Codex CLI and configuration presence without accessing auth files."""
+    config_toml = Path.home() / ".codex" / "config.toml"
     codex_cmd = shutil.which("codex.cmd") or shutil.which("codex")
     return {
-        "codex_cli_executable": codex_cmd,
+        "codex_cli_executable": sanitize_public_path(codex_cmd) if codex_cmd else None,
         "codex_cli_found": codex_cmd is not None,
         "config_toml_exists": config_toml.is_file(),
-        "auth_json_present": auth_present,
-        "auth_json_size_bytes": auth_size if auth_present else 0,
-        "auth_contents_read": False,
     }
 
 
@@ -256,7 +240,7 @@ def _summarize_allowed_roots(config: RuntimeConfig) -> list[dict[str, Any]]:
                     break
         summaries.append(
             {
-                "path": str(root),
+                "path": sanitize_public_path(str(root)),
                 "exists": exists,
                 "dna_file_count_capped_at_500": dna_count,
             }
@@ -312,7 +296,7 @@ def detect_capabilities(
             "release": platform.release(),
             "machine": platform.machine(),
             "python_version": platform.python_version(),
-            "python_executable": sys.executable,
+            "python_executable": sanitize_public_path(sys.executable),
             "python_312_or_newer": sys.version_info >= (3, 12),
         },
         "security": {
@@ -400,7 +384,7 @@ def get_status(
         },
         "native_dna_inspector_ready": True,
         "maya_installed": caps["adapters"]["legacy_dna_calibration"]["maya"]["installed"],
-        "codex_auth_present": caps["codex_host"]["auth_json_present"],
+        "codex_config_exists": caps["codex_host"]["config_toml_exists"],
         "codex_cli_found": caps["codex_host"]["codex_cli_found"],
         "read_only_enforced": True,
     }
