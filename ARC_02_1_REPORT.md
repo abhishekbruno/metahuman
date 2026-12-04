@@ -44,7 +44,7 @@ Audited branches, tags, remotes, commit messages, and working-tree history witho
 
 - **Branches / Tags / Remotes:** `main`, `remotes/origin/main` (`https://github.com/abhishekbruno/metahuman.git`), `0` tags.
 - **Credentials / API Keys / Proprietary Epic Assets:** **0 findings** across all commits (`1ae4d9d`, `0f50cd9`) and current tracked files (zero `.dna`, `.uasset`, `.dll`, `.pyd`, `.mll`, API tokens, or copied Epic source).
-- **Historical Notes (Not Rewritten Per Policy):** Prior commits `1ae4d9d` and `0f50cd9` contained local `%USERPROFILE%` path strings (`C:\Users\zone\...`) in `ARCHITECTURE.md`, `COMPATIBILITY.md`, `LICENSE_COMPLIANCE.md`, plus `auth.json` file-size mentions (`4,271` bytes) in `COMPATIBILITY.md` and `capabilities.py`. All tracked files at `HEAD` are now sanitized, and `auth.json` probing has been eliminated from code and docs.
+- **Historical Notes (Not Rewritten Per Policy):** Prior commits `1ae4d9d` and `0f50cd9` contained local `%USERPROFILE%` path strings (`C:\Users\<user>\...`) in `ARCHITECTURE.md`, `COMPATIBILITY.md`, `LICENSE_COMPLIANCE.md`, plus `auth.json` file-size mentions (`4,271` bytes) in `COMPATIBILITY.md` and `capabilities.py`. All tracked files at `HEAD` are now sanitized, and `auth.json` probing has been eliminated from code and docs.
 
 ---
 

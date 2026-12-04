@@ -203,7 +203,8 @@ class TestValidateLoopbackUrl(unittest.TestCase):
 
     def test_credentials_rejected(self):
         with self.assertRaises(SecurityError):
-            validate_loopback_url("http://user:pass@127.0.0.1/mcp")
+            # Intentional synthetic Basic Auth negative-test fixture (not a real credential)
+            validate_loopback_url("http://user:pass@127.0.0.1/mcp")  # pragma: allowlist secret
 
     def test_query_string_rejected(self):
         with self.assertRaises(SecurityError):
