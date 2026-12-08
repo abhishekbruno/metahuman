@@ -164,7 +164,7 @@ def _live_stdio_test() -> bool:
     stderr = proc.stderr.decode("utf-8", errors="replace")
 
     if stderr.strip():
-        print(f"    stderr: {stderr.strip()[:400]}")
+        print(f"    stderr: {stderr.strip()[:400]!a}")
 
     lines = [ln.strip() for ln in stdout.splitlines() if ln.strip()]
     if not lines:

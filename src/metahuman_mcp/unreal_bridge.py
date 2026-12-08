@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 import json
+import re
 import socket
 from typing import Any
 from urllib.error import HTTPError, URLError
@@ -104,7 +105,7 @@ class UnrealBridgeClient:
     def __init__(self, endpoint: str, *, timeout_sec: float = 2.0) -> None:
         self.endpoint = validate_loopback_url(endpoint)
         self.timeout_sec = max(0.2, min(float(timeout_sec), 30.0))
-        self._opener = urllib.request.build_opener(_NoRedirectHandler())
+        self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirectHandler())
         self._session_id: str | None = None
         self._protocol_version: str = "2025-03-26"
         self._req_id = 0
@@ -145,7 +146,7 @@ class UnrealBridgeClient:
                 for msg in messages:
                     if target_id is None or msg.get("id") == target_id:
                         return msg
-                return messages[-1] if messages else None
+                return None
         except HTTPError as exc:
             raise UnrealBridgeError(f"HTTP {exc.code} from {self.endpoint}: {exc.reason}") from exc
         except URLError as exc:
@@ -168,7 +169,10 @@ class UnrealBridgeClient:
         if "error" in resp:
             err = resp["error"]
             raise UnrealBridgeError(f"RPC error on '{method}': {err}")
-        return resp.get("result", {})
+        result = resp.get("result")
+        if not isinstance(result, dict):
+            raise UnrealBridgeError(f"Invalid response for JSON-RPC method '{method}'")
+        return result
 
     def probe(self) -> BridgeProbeResult:
         """Probe loopback Unreal MCP bridge availability cleanly and read-only."""
@@ -238,7 +242,7 @@ class UnrealBridgeClient:
 
 def _extract_toolset_names(call_result: Any) -> list[str]:
     """Best-effort extraction of toolset names from `tools/call` output."""
-    if not isinstance(call_result, dict):
+    if not isinstance(call_result, dict) or call_result.get("isError"):
         return []
     structured = call_result.get("structuredContent")
     if isinstance(structured, dict):
@@ -264,7 +268,8 @@ def _extract_toolset_names(call_result: Any) -> list[str]:
                         for x in parsed["toolsets"]
                     )
             except json.JSONDecodeError:
-                pass
+                # Native UE 5.8 sends a markdown list with multiline descriptions.
+                names.extend(re.findall(r"^- ([\w.]+):", txt, re.MULTILINE | re.ASCII))
         return names
     return []
 
