@@ -151,13 +151,13 @@ def _inspect_ue_installation(ue_root: Path) -> dict[str, Any]:
             }
         )
 
-    # Check Optional MetaHuman Character core content markers cleanly
+    # UE 5.8 checks texture models recursively and body textures at the root.
     char_plugin_dir = mh_plugins_dir / "MetaHumanCharacter"
     optional_dir = char_plugin_dir / "Content" / "Optional"
     tex_synth = optional_dir / "TextureSynthesis"
     body_tex = optional_dir / "BodyTextures"
-    has_ar = tex_synth.is_dir() and any(tex_synth.glob("*.ar"))
-    has_body_uasset = body_tex.is_dir() and any(body_tex.glob("*.uasset"))
+    has_ar = any(model.is_file() for model in tex_synth.rglob("*.ar"))
+    has_body_uasset = any(texture.is_file() for texture in body_tex.glob("*.uasset"))
 
     archetype_dir = mh_plugins_dir / "MetaHumanCoreTechLib" / "Content" / "ArchetypeDNA"
     archetype_files = (
